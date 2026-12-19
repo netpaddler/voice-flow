@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Voice Flow</string>
+    <string name="accessibility_label">Voice Flow bubble</string>
+    <string name="accessibility_description">Shows a floating mic bubble. Tap it to dictate, and Voice Flow types the cleaned-up text into the field you are in. Voice Flow reads which text field has the cursor so it can insert text there. It does not read or store anything else on your screen.</string>
+    <string name="mic_channel_name">Listening</string>
+    <string name="mic_notification_title">Voice Flow is listening</string>
+    <string name="mic_notification_text">Tap the bubble again to stop.</string>
+</resources>
