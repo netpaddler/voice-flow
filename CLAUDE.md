@@ -12,6 +12,11 @@ Android dictation app: floating mic bubble (accessibility service), Android spee
 - On the emulator, turn the bubble on without the settings UI:
   `adb shell settings put secure enabled_accessibility_services app.voiceflow/app.voiceflow.bubble.BubbleAccessibilityService`
 - The emulator mic hears silence, so real dictation can't be tested there. Test cleanup with the "Try it" box in settings.
+- Debug builds have a hook that sends text through the real insert path, no mic needed. Quote the whole command so adb keeps spaces:
+  `adb shell "am broadcast -a app.voiceflow.DEBUG_DICTATE --es text 'hello there' --ez raw true"`
+  Drop `--ez raw true` to run AI cleanup first. `--ez dump true` logs the windows and editable fields the service can see (tag `VoiceFlow`).
+- Insert is modeled on Wispr Flow's Android method: write via ACTION_SET_TEXT, verify, clipboard only as fallback. Android 10+ blocks background clipboard reads, so a paste can't restore the user's clipboard.
+- Unit tests: `./gradlew testDebugUnitTest`
 
 ## Distribution
 

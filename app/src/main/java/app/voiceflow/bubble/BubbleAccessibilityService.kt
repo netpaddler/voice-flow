@@ -2,7 +2,10 @@ package app.voiceflow.bubble
 
 import android.Manifest
 import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -18,6 +21,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Toast
+import app.voiceflow.BuildConfig
 import app.voiceflow.llm.CleanupException
 import app.voiceflow.llm.Engines
 import app.voiceflow.settings.BubbleMode
@@ -66,9 +70,50 @@ class BubbleAccessibilityService : AccessibilityService(), DictationRecognizer.L
         addBubble()
         settings.registerListener(prefListener)
         updateVisibility()
+        if (BuildConfig.DEBUG) registerDebugHook()
+    }
+
+    // Debug builds only: lets adb push text through the real insert path, since an
+    // emulator mic can't dictate. Runs cleanup too unless --ez raw true.
+    //   adb shell am broadcast -a app.voiceflow.DEBUG_DICTATE --es text "hello there"
+    private var debugReceiver: BroadcastReceiver? = null
+
+    private fun registerDebugHook() {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.getBooleanExtra("dump", false)) {
+                    windows.forEach { w ->
+                        android.util.Log.d("VoiceFlow", "window type=${w.type} focused=${w.isFocused} active=${w.isActive} pkg=${w.root?.packageName}")
+                    }
+                    fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+                        if (n == null || depth > 40) return
+                        if (n.isEditable || n.isFocused || n.className?.contains("Edit") == true) {
+                            android.util.Log.d("VoiceFlow", "  ".repeat(depth.coerceAtMost(8)) + "${n.className} editable=${n.isEditable} focused=${n.isFocused} text=${n.text}")
+                        }
+                        for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+                    }
+                    walk(rootInActiveWindow, 0)
+                    android.util.Log.d("VoiceFlow", "findFocus(INPUT)=${findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.className}")
+                    return
+                }
+                val text = intent.getStringExtra("text").orEmpty()
+                if (text.isBlank() || phase != BubbleView.Phase.IDLE) return
+                targetNode = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
+                targetPackage = targetNode?.packageName?.toString()
+                if (intent.getBooleanExtra("raw", false)) deliver(text) else onFinished(text)
+            }
+        }
+        registerReceiver(receiver, IntentFilter(DEBUG_DICTATE), Context.RECEIVER_EXPORTED)
+        debugReceiver = receiver
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // Text events are requested only so Chrome and other web views expose their
+        // fields to us. They don't change whether the keyboard is up, so skip them.
+        when (event?.eventType) {
+            AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED,
+            AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED -> return
+        }
         updateVisibility()
     }
 
@@ -220,7 +265,9 @@ class BubbleAccessibilityService : AccessibilityService(), DictationRecognizer.L
             openApp()
             return
         }
+        // The search also wakes web pages (Chrome) so their fields are ready by the time we insert.
         targetNode = findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
+            ?: TextInserter.searchFocusedField(rootInActiveWindow)
         targetPackage = targetNode?.packageName?.toString() ?: rootInActiveWindow?.packageName?.toString()
         setPhase(BubbleView.Phase.LISTENING)
 
@@ -297,11 +344,19 @@ class BubbleAccessibilityService : AccessibilityService(), DictationRecognizer.L
     }
 
     private fun deliver(text: String) {
-        val result = TextInserter.insert(this, targetNode, text)
+        val captured = targetNode
         targetNode = null
-        setPhase(BubbleView.Phase.IDLE)
-        if (result == TextInserter.Result.COPIED) {
-            toast("Couldn't type into this field. It's copied: long-press and paste.")
+        setPhase(BubbleView.Phase.WORKING) // inserting and checking can take a moment
+        scope.launch {
+            val result = TextInserter.insert(this@BubbleAccessibilityService, captured, text)
+            setPhase(BubbleView.Phase.IDLE)
+            when (result) {
+                TextInserter.Result.INSERTED -> Unit
+                TextInserter.Result.COPIED ->
+                    toast("Couldn't type into this field. It's copied: long-press and paste.")
+                TextInserter.Result.BLOCKED ->
+                    toast("Voice Flow doesn't type into password, PIN, card or phone fields. It's copied.")
+            }
         }
     }
 
@@ -328,6 +383,12 @@ class BubbleAccessibilityService : AccessibilityService(), DictationRecognizer.L
         bubble?.let { runCatching { wm.removeView(it) } }
         bubble = null
         if (::settings.isInitialized) settings.unregisterListener(prefListener)
+        debugReceiver?.let { runCatching { unregisterReceiver(it) } }
+        debugReceiver = null
         scope.cancel()
+    }
+
+    private companion object {
+        const val DEBUG_DICTATE = "app.voiceflow.DEBUG_DICTATE"
     }
 }

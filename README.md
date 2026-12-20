@@ -11,7 +11,7 @@ Status: early prototype (v0.1). First target device is a Samsung Galaxy S24 Ultr
 1. **Bubble.** An accessibility service draws the bubble over other apps and knows which text field has the cursor.
 2. **Speech to text.** Android's built-in speech recognizer, on-device when the phone supports it. Audio is not sent to the AI provider.
 3. **Cleanup.** The transcript goes to the provider picked in settings with instructions to fix punctuation, drop filler words, apply "scratch that" style corrections, and spell your custom words correctly. It is told never to answer or act on what you said, only to clean it.
-4. **Insert.** The result is pasted into the focused field. If a field refuses (some password and banking fields), the text stays on the clipboard.
+4. **Insert.** The result is written straight into the focused field at the cursor, so your clipboard is left alone. Voice Flow checks the text landed. If a field won't take it, the text goes on the clipboard with a notice. It never types into password, PIN, card or phone fields; those dictations go to the clipboard hidden from previews.
 
 If the AI call fails or the provider declines, Voice Flow types the raw transcript so nothing is lost.
 
