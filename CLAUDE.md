@@ -33,4 +33,5 @@ Going to the Play Store and also sold as a paid download from Pete's own website
 - Speech check without a mic: `"build/Voice Flow.app/Contents/MacOS/VoiceFlow" --transcribe file.wav small.en` (16 kHz mono).
 - Hotkey uses global event monitors, which need the Accessibility permission. Text goes in by pasting, then the old clipboard is put back.
 - The cleanup prompt is a copy of `CleanupPrompt.kt`. Change both together.
+- Release: `cd mac && ./release.sh` makes the zip in `mac/build/release/`. Tags are `mac-vX.Y.Z`. Never publish the plain `build.sh` app: its development certificate contains an email address.
 - Sold from the website, not the Mac App Store: the sandbox blocks reading the focused field. A release needs a Developer ID certificate and notarization.
