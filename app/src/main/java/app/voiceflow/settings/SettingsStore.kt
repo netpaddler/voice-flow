@@ -9,6 +9,11 @@ enum class CleanupStyle(val label: String) {
     STANDARD("Standard: also fix grammar and sentence structure"),
 }
 
+enum class SpeechEngine(val label: String) {
+    ANDROID("Android (Google) recognizer"),
+    WHISPER("Whisper, on this phone"),
+}
+
 enum class BubbleMode(val label: String) {
     WHEN_TYPING("Show when the keyboard is open"),
     ALWAYS("Always show"),
@@ -61,6 +66,16 @@ class SettingsStore(context: Context) {
     var sendAppContext: Boolean
         get() = prefs.getBoolean("send_app_context", true)
         set(value) = prefs.edit { putBoolean("send_app_context", value) }
+
+    var speechEngine: SpeechEngine
+        get() = prefs.getString("speech_engine", null)
+            ?.let { name -> SpeechEngine.entries.firstOrNull { it.name == name } }
+            ?: SpeechEngine.ANDROID
+        set(value) = prefs.edit { putString("speech_engine", value.name) }
+
+    var whisperModel: app.voiceflow.speech.SpeechModel
+        get() = app.voiceflow.speech.SpeechModel.fromId(prefs.getString("whisper_model", null))
+        set(value) = prefs.edit { putString("whisper_model", value.id) }
 
     var preferOnDevice: Boolean
         get() = prefs.getBoolean("prefer_on_device", true)

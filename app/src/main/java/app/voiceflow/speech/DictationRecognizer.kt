@@ -19,14 +19,8 @@ import android.speech.SpeechRecognizer
  */
 class DictationRecognizer(
     private val context: Context,
-    private val listener: Listener,
-) {
-    interface Listener {
-        /** Mic level for the bubble animation, roughly 0..1. */
-        fun onLevel(level: Float)
-        fun onFinished(transcript: String)
-        fun onFailed(message: String)
-    }
+    private val listener: SpeechInput.Listener,
+) : SpeechInput {
 
     private enum class State { IDLE, LISTENING, STOPPING }
 
@@ -52,7 +46,7 @@ class DictationRecognizer(
         }
     }
 
-    val isActive: Boolean get() = state != State.IDLE
+    override val isActive: Boolean get() = state != State.IDLE
 
     fun start(preferOnDevice: Boolean, languageTag: String?) {
         if (state != State.IDLE) return
@@ -72,7 +66,7 @@ class DictationRecognizer(
     }
 
     /** User tapped stop. Waits briefly for the last words, then finishes. */
-    fun stop() {
+    override fun stop() {
         if (state != State.LISTENING) return
         state = State.STOPPING
         main.removeCallbacks(silenceCheck)
@@ -81,7 +75,7 @@ class DictationRecognizer(
     }
 
     /** Throws away everything. No callback. */
-    fun cancel() {
+    override fun cancel() {
         main.removeCallbacks(stopTimeout)
         main.removeCallbacks(silenceCheck)
         state = State.IDLE

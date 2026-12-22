@@ -18,6 +18,8 @@ Android dictation app: floating mic bubble (accessibility service), Android spee
 - Insert is modeled on Wispr Flow's Android method: write via ACTION_SET_TEXT, verify, clipboard only as fallback. Android 10+ blocks background clipboard reads, so a paste can't restore the user's clipboard.
 - On the S24 (Android 17, sideloaded build) adb can't turn the service on: the phone rejects the whole list and drops other services too. Turn it on by hand in Settings > Accessibility > Installed apps.
 - `isAccessibilityTool="true"` is required. Without it Gmail (and other apps that mark content sensitive) hide their windows from the service, so no field is found. Wispr Flow sets it too. Play reviews this claim.
+- Whisper: whisper.cpp is a git submodule at third_party/whisper.cpp (pinned to CallScribe's version). After cloning run `git submodule update --init --depth 1`. Native code builds for arm64 only, two variants (ARMv8.0 baseline and ARMv8.2 dotprod+fp16), picked at runtime.
+- Whisper test without a mic: copy a 16 kHz mono 16-bit WAV into the app's files dir with run-as, then `adb shell "am broadcast -a app.voiceflow.DEBUG_DICTATE --es whisper_wav sample.wav"`. Logs load and run times. Keep the phone screen on: a dozing S24 ran 25x slower.
 - Unit tests: `./gradlew testDebugUnitTest`
 
 ## Distribution

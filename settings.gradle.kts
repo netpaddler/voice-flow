@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "VoiceFlow"
-include(":app")
+include(":app", ":whisper", ":whisper-fast")

@@ -35,6 +35,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -45,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +71,10 @@ import app.voiceflow.settings.BubbleMode
 import app.voiceflow.settings.CleanupStyle
 import app.voiceflow.settings.Provider
 import app.voiceflow.settings.SettingsStore
+import app.voiceflow.settings.SpeechEngine
+import app.voiceflow.speech.DownloadState
+import app.voiceflow.speech.SpeechModel
+import app.voiceflow.VoiceFlowApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -386,25 +392,70 @@ private fun CleanupSection(settings: SettingsStore) {
 
 @Composable
 private fun SpeechSection(settings: SettingsStore) {
+    val context = LocalContext.current
+    val models = (context.applicationContext as VoiceFlowApp).models
+    var engine by remember { mutableStateOf(settings.speechEngine) }
+    var model by remember { mutableStateOf(settings.whisperModel) }
     var onDevice by remember { mutableStateOf(settings.preferOnDevice) }
     var language by remember { mutableStateOf(settings.languageTag) }
+    val installed by models.installed.collectAsState()
+    val download by models.download.collectAsState()
 
     Section("Speech recognition") {
-        SwitchRow("Prefer on-device recognition (private, works offline)", onDevice) {
-            onDevice = it
-            settings.preferOnDevice = it
+        SpeechEngine.entries.forEach { e ->
+            RadioRow(e.label, selected = e == engine) {
+                engine = e
+                settings.speechEngine = e
+            }
         }
-        OutlinedTextField(
-            value = language,
-            onValueChange = {
-                language = it
-                settings.languageTag = it
-            },
-            label = { Text("Language (blank = phone's language)") },
-            placeholder = { Text("en-US") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
+
+        if (engine == SpeechEngine.WHISPER) {
+            Text(
+                "Whisper runs on your phone, so your voice never leaves it. Your words list steers its spelling. " +
+                    "Pick a model and download it once over Wi-Fi.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            SpeechModel.entries.forEach { m ->
+                val tag = if (m in installed) "downloaded" else m.sizeLabel
+                RadioRow("${m.label}: ${m.description} ($tag)", selected = m == model) {
+                    model = m
+                    settings.whisperModel = m
+                }
+            }
+            when (val d = download) {
+                is DownloadState.Running -> {
+                    Text("Downloading ${d.model.label}: ${(d.fraction * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
+                    LinearProgressIndicator(progress = { d.fraction }, modifier = Modifier.fillMaxWidth())
+                    OutlinedButton(onClick = { models.cancelDownload() }) { Text("Cancel download") }
+                }
+                else -> {
+                    if (d is DownloadState.Failed) {
+                        Text(d.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (model in installed) {
+                        OutlinedButton(onClick = { models.delete(model) }) { Text("Delete ${model.label} model") }
+                    } else {
+                        Button(onClick = { models.download(model) }) { Text("Download ${model.label} model (${model.sizeLabel})") }
+                    }
+                }
+            }
+        } else {
+            SwitchRow("Prefer on-device recognition (private, works offline)", onDevice) {
+                onDevice = it
+                settings.preferOnDevice = it
+            }
+            OutlinedTextField(
+                value = language,
+                onValueChange = {
+                    language = it
+                    settings.languageTag = it
+                },
+                label = { Text("Language (blank = phone's language)") },
+                placeholder = { Text("en-US") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 

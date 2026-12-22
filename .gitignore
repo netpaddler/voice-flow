@@ -12,3 +12,9 @@
 *.aab
 *.jks
 *.keystore
+
+# module build output and native build cache
+/whisper/build
+/whisper-fast/build
+.cxx/
+**/.cxx/

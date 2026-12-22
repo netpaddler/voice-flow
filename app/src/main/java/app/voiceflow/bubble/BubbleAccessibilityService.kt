@@ -10,6 +10,7 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.PixelFormat
+import android.os.SystemClock
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -26,7 +27,12 @@ import app.voiceflow.llm.CleanupException
 import app.voiceflow.llm.Engines
 import app.voiceflow.settings.BubbleMode
 import app.voiceflow.settings.SettingsStore
+import app.voiceflow.settings.SpeechEngine
 import app.voiceflow.speech.DictationRecognizer
+import app.voiceflow.speech.SpeechInput
+import app.voiceflow.speech.WhisperEngine
+import app.voiceflow.speech.WhisperRecognizer
+import app.voiceflow.VoiceFlowApp
 import app.voiceflow.ui.MainActivity
 import kotlin.math.hypot
 import kotlinx.coroutines.CoroutineScope
@@ -44,7 +50,7 @@ import kotlinx.coroutines.withContext
  * Tap: start, tap again: stop. Long-press while listening: cancel.
  * Long-press while idle: open settings. Drag: move it; it snaps to the edge.
  */
-class BubbleAccessibilityService : AccessibilityService(), DictationRecognizer.Listener {
+class BubbleAccessibilityService : AccessibilityService(), SpeechInput.Listener {
 
     private lateinit var settings: SettingsStore
     private lateinit var wm: WindowManager
@@ -52,7 +58,7 @@ class BubbleAccessibilityService : AccessibilityService(), DictationRecognizer.L
     private var params: WindowManager.LayoutParams? = null
 
     private var phase = BubbleView.Phase.IDLE
-    private var recognizer: DictationRecognizer? = null
+    private var recognizer: SpeechInput? = null
     private var targetNode: AccessibilityNodeInfo? = null
     private var targetPackage: String? = null
 
@@ -81,6 +87,23 @@ class BubbleAccessibilityService : AccessibilityService(), DictationRecognizer.L
     private fun registerDebugHook() {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
+                intent.getStringExtra("whisper_wav")?.let { path ->
+                    // Transcribes a 16 kHz mono 16-bit WAV with the chosen Whisper model and logs the timing.
+                    scope.launch(Dispatchers.IO) {
+                        runCatching {
+                            val bytes = java.io.File(filesDir, path).readBytes()
+                            val pcm = java.nio.ByteBuffer.wrap(bytes, 44, bytes.size - 44).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                            val audio = FloatArray(pcm.remaining()) { pcm.get(it) / 32768f }
+                            val t0 = SystemClock.elapsedRealtime()
+                            val ctx = WhisperEngine.get(this@BubbleAccessibilityService, settings.whisperModel)
+                            val t1 = SystemClock.elapsedRealtime()
+                            val text = ctx.transcribe(audio, intent.getStringExtra("prompt"))
+                            val t2 = SystemClock.elapsedRealtime()
+                            android.util.Log.d("VoiceFlow", "whisper ${settings.whisperModel.id} audio=${audio.size / 16}ms load=${t1 - t0}ms run=${t2 - t1}ms threads=${ctx.threadCount} text=$text")
+                        }.onFailure { android.util.Log.w("VoiceFlow", "whisper test failed", it) }
+                    }
+                    return
+                }
                 if (intent.getBooleanExtra("dump", false)) {
                     windows.forEach { w ->
                         android.util.Log.d("VoiceFlow", "window type=${w.type} focused=${w.isFocused} active=${w.isActive} pkg=${w.root?.packageName}")
@@ -280,14 +303,29 @@ class BubbleAccessibilityService : AccessibilityService(), DictationRecognizer.L
         val begin = {
             if (!begun && phase == BubbleView.Phase.LISTENING) {
                 begun = true
-                recognizer = DictationRecognizer(this, this).also {
-                    it.start(settings.preferOnDevice, settings.languageTag)
-                }
+                recognizer = createRecognizer()
             }
         }
         // Start listening once the mic service is up, or after 1.5 s regardless.
         MicForegroundService.start(this) { main.post { begin() } }
         main.postDelayed({ begin() }, 1_500)
+    }
+
+    /** Whisper when it's chosen and its model is downloaded, otherwise Android's recognizer. */
+    private fun createRecognizer(): SpeechInput {
+        if (settings.speechEngine == SpeechEngine.WHISPER) {
+            val model = settings.whisperModel
+            val ready = (application as VoiceFlowApp).models.isInstalled(model)
+            if (ready && WhisperEngine.isSupported()) {
+                return WhisperRecognizer(this, this, model, settings.wordList).also { it.start() }
+            }
+            toast(if (ready) "Whisper doesn't run on this phone. Using Android's recognizer." else "Download the Whisper model in Voice Flow settings. Using Android's recognizer for now.")
+        }
+        return DictationRecognizer(this, this).also { it.start(settings.preferOnDevice, settings.languageTag) }
+    }
+
+    override fun onTranscribing() {
+        setPhase(BubbleView.Phase.WORKING)
     }
 
     private fun cancelDictation() {
@@ -380,6 +418,7 @@ class BubbleAccessibilityService : AccessibilityService(), DictationRecognizer.L
         recognizer?.cancel()
         recognizer = null
         MicForegroundService.stop(this)
+        CoroutineScope(Dispatchers.IO).launch { WhisperEngine.release() }
         bubble?.let { runCatching { wm.removeView(it) } }
         bubble = null
         if (::settings.isInitialized) settings.unregisterListener(prefListener)
