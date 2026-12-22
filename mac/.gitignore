@@ -1,0 +1,4 @@
+.build/
+.whisper-build/
+build/
+.swiftpm/

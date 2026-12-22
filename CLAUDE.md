@@ -1,6 +1,6 @@
 # Voice Flow
 
-Android dictation app: floating mic bubble (accessibility service), Android speech recognizer, bring-your-own-key AI cleanup, text inserted at the cursor. Kotlin, Jetpack Compose, minSdk 31.
+Android dictation app (plus a Mac version in `mac/`): floating mic bubble (accessibility service), Android speech recognizer, bring-your-own-key AI cleanup, text inserted at the cursor. Kotlin, Jetpack Compose, minSdk 31.
 
 ## Build and run
 
@@ -25,3 +25,12 @@ Android dictation app: floating mic bubble (accessibility service), Android spee
 ## Distribution
 
 Going to the Play Store and also sold as a paid download from Pete's own website. Keep both paths in mind: Play's accessibility-service policy and declaration, and a sideload build with its own licensing.
+
+## Mac app (mac/)
+
+- Menu bar app in Swift (SwiftPM, macOS 14+, Apple silicon). Build: `cd mac && ./build.sh`, which makes `mac/build/Voice Flow.app`. Needs Xcode and cmake (it finds the one in the Android SDK).
+- Tests: `cd mac && swift test` (run `build.sh` once first, for the whisper.cpp libraries).
+- Speech check without a mic: `"build/Voice Flow.app/Contents/MacOS/VoiceFlow" --transcribe file.wav small.en` (16 kHz mono).
+- Hotkey uses global event monitors, which need the Accessibility permission. Text goes in by pasting, then the old clipboard is put back.
+- The cleanup prompt is a copy of `CleanupPrompt.kt`. Change both together.
+- Sold from the website, not the Mac App Store: the sandbox blocks reading the focused field. A release needs a Developer ID certificate and notarization.
