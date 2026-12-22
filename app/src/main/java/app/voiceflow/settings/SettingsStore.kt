@@ -6,7 +6,7 @@ import androidx.core.content.edit
 
 enum class CleanupStyle(val label: String) {
     LIGHT("Light: punctuation and filler words only"),
-    STANDARD("Standard: also smooth awkward phrasing"),
+    STANDARD("Standard: also fix grammar and sentence structure"),
 }
 
 enum class BubbleMode(val label: String) {
@@ -49,7 +49,7 @@ class SettingsStore(context: Context) {
     var cleanupStyle: CleanupStyle
         get() = prefs.getString("cleanup_style", null)
             ?.let { name -> CleanupStyle.entries.firstOrNull { it.name == name } }
-            ?: CleanupStyle.LIGHT
+            ?: CleanupStyle.STANDARD
         set(value) = prefs.edit { putString("cleanup_style", value.name) }
 
     /** Names, acronyms and jargon to spell exactly. One per line or comma separated. */

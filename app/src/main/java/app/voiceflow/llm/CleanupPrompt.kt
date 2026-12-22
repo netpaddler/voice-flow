@@ -20,8 +20,11 @@ object CleanupPrompt {
                     "Style: light. Fix punctuation, capitalization, filler words and self-corrections. " +
                         "Leave the wording alone otherwise."
                 CleanupStyle.STANDARD ->
-                    "Style: standard. Also smooth awkward or run-on phrasing so it reads well, " +
-                        "but keep the speaker's words and voice. Do not make it more formal than they spoke."
+                    "Style: standard. Also fix grammar and sentence structure so it reads like the speaker " +
+                        "typed it with care: split run-on sentences, finish or join fragments, put clauses in an " +
+                        "order that reads cleanly, cut repeated words, and fix tense and agreement. " +
+                        "Keep the speaker's words where you can, and keep their voice. " +
+                        "Do not make it more formal than they spoke, and do not add ideas."
             },
         )
         val words = parseWordList(wordList)
