@@ -16,6 +16,8 @@ Android dictation app: floating mic bubble (accessibility service), Android spee
   `adb shell "am broadcast -a app.voiceflow.DEBUG_DICTATE --es text 'hello there' --ez raw true"`
   Drop `--ez raw true` to run AI cleanup first. `--ez dump true` logs the windows and editable fields the service can see (tag `VoiceFlow`).
 - Insert is modeled on Wispr Flow's Android method: write via ACTION_SET_TEXT, verify, clipboard only as fallback. Android 10+ blocks background clipboard reads, so a paste can't restore the user's clipboard.
+- On the S24 (Android 17, sideloaded build) adb can't turn the service on: the phone rejects the whole list and drops other services too. Turn it on by hand in Settings > Accessibility > Installed apps.
+- `isAccessibilityTool="true"` is required. Without it Gmail (and other apps that mark content sensitive) hide their windows from the service, so no field is found. Wispr Flow sets it too. Play reviews this claim.
 - Unit tests: `./gradlew testDebugUnitTest`
 
 ## Distribution
