@@ -213,8 +213,11 @@ private fun ProviderSection(settings: SettingsStore) {
             modifier = Modifier.fillMaxWidth(),
         )
         provider.keyPageUrl?.let { url ->
-            TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }) {
-                Text("Get a ${provider.label} key")
+            OutlinedButton(
+                onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri())) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("No key? Get one at ${url.toUri().host}")
             }
         }
 

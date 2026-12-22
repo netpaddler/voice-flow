@@ -19,7 +19,7 @@ enum class Provider(
         label = "Claude",
         defaultBaseUrl = "",
         keyRequired = true,
-        keyPageUrl = "https://platform.claude.com/",
+        keyPageUrl = "https://platform.claude.com/settings/keys",
         modelPresets = listOf(
             ModelPreset("claude-haiku-5-5", "Haiku 5.5 (fastest)"),
             ModelPreset("claude-sonnet-5-5", "Sonnet 5.5"),
