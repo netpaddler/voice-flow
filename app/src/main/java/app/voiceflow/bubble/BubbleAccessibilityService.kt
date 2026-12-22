@@ -29,6 +29,7 @@ import app.voiceflow.settings.BubbleMode
 import app.voiceflow.settings.SettingsStore
 import app.voiceflow.settings.SpeechEngine
 import app.voiceflow.speech.DictationRecognizer
+import app.voiceflow.speech.DownloadState
 import app.voiceflow.speech.SpeechInput
 import app.voiceflow.speech.WhisperEngine
 import app.voiceflow.speech.WhisperRecognizer
@@ -315,11 +316,20 @@ class BubbleAccessibilityService : AccessibilityService(), SpeechInput.Listener 
     private fun createRecognizer(): SpeechInput {
         if (settings.speechEngine == SpeechEngine.WHISPER) {
             val model = settings.whisperModel
-            val ready = (application as VoiceFlowApp).models.isInstalled(model)
+            val models = (application as VoiceFlowApp).models
+            val ready = models.isInstalled(model)
             if (ready && WhisperEngine.isSupported()) {
                 return WhisperRecognizer(this, this, model, settings.wordList).also { it.start() }
             }
-            toast(if (ready) "Whisper doesn't run on this phone. Using Android's recognizer." else "Download the Whisper model in Voice Flow settings. Using Android's recognizer for now.")
+            if (ready) {
+                toast("Whisper doesn't run on this phone. Using Android's recognizer.")
+            } else {
+                val running = models.download.value as? DownloadState.Running
+                if (running == null) models.download(model)
+                val mb = model.sizeBytes / 1_000_000
+                val pct = running?.takeIf { it.model == model }?.let { " (${it.bytes * 100 / model.sizeBytes}%)" } ?: ""
+                toast("Downloading the Whisper ${model.label} model, $mb MB$pct. Using Android's recognizer until it's done.")
+            }
         }
         return DictationRecognizer(this, this).also { it.start(settings.preferOnDevice, settings.languageTag) }
     }
