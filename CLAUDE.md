@@ -28,10 +28,10 @@ Going to the Play Store and also sold as a paid download from Pete's own website
 
 ## Mac app (mac/)
 
-- Menu bar app in Swift (SwiftPM, macOS 14+, Apple silicon). Build: `cd mac && ./build.sh`, which makes `mac/build/Voice Flow.app`. Needs Xcode and cmake (it finds the one in the Android SDK).
-- Tests: `cd mac && swift test` (run `build.sh` once first, for the whisper.cpp libraries).
-- Two speech engines, picked in settings: Whisper (whisper.cpp on the GPU) and Apple's SpeechAnalyzer (macOS 26 and later, built in). Apple's gets the audio while the user talks, so most of the text is done at release. If it fails, Whisper runs on the same audio when its model is downloaded.
-- Speech check without a mic: `"build/Voice Flow.app/Contents/MacOS/VoiceFlow" --transcribe file.wav small.en` (16 kHz mono). Put `apple` in place of the model id to run Apple's engine.
+- Menu bar app in Swift (SwiftPM, macOS 26+, Apple silicon). Build: `cd mac && ./build.sh`, which makes `mac/build/Voice Flow.app`. Needs Xcode.
+- Tests: `cd mac && swift test`.
+- Speech to text is Apple's SpeechAnalyzer, built into macOS 26, on the device. It gets the audio while the user talks, so most of the text is done at release. macOS downloads its model once and shares it between apps. No Whisper or other bundled model.
+- Speech check without a mic: `"build/Voice Flow.app/Contents/MacOS/VoiceFlow" --transcribe file.wav` (16 kHz mono).
 - The mic stays on 0.4 s after the hotkey is released (`Dictation.tail`), since people let go while finishing the last word.
 - Hotkey uses global event monitors, which need the Accessibility permission. Text goes in by pasting, then the old clipboard is put back.
 - The cleanup prompt is a copy of `CleanupPrompt.kt`. Change both together.

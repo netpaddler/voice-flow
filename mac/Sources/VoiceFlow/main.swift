@@ -20,22 +20,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         watch = dictation.$phase.sink { [weak self] phase in self?.showIcon(phase) }
 
         dictation.listenForHotkey()
-        let model = AppSettings.shared.speechModel
-        var needsModel = false
-        if AppSettings.shared.activeEngine == .apple {
-            AppleSpeech.shared.prepare()
-        } else if model.isInstalled {
-            // The first load after an install compiles GPU code, which can take 20 s, so do it now.
-            WhisperEngine.shared.preload(model)
-        } else {
-            ModelManager.shared.download(model)
-            needsModel = true
-        }
+        AppleSpeech.shared.prepare() // downloads Apple's speech model the first time
         let micAllowed = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
-        if !AXIsProcessTrusted() || !micAllowed || needsModel { openSettings() }
+        if !AXIsProcessTrusted() || !micAllowed { openSettings() }
     }
-
-    func applicationWillTerminate(_ note: Notification) { WhisperEngine.shared.unload() }
 
     func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
         openSettings()
@@ -112,12 +100,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 }
 
-// Speech check without a mic: VoiceFlow --transcribe file.wav [Whisper model id, or apple]
+// Speech check without a mic: VoiceFlow --transcribe file.wav (16 kHz mono)
 if let i = CommandLine.arguments.firstIndex(of: "--transcribe"), CommandLine.arguments.count > i + 1 {
-    let args = CommandLine.arguments
-    let choice = args.count > i + 2 ? args[i + 2] : SpeechModel.base.rawValue
-    let model = SpeechModel(rawValue: choice) ?? .base
-    let file = try AVAudioFile(forReading: URL(fileURLWithPath: args[i + 1]))
+    let file = try AVAudioFile(forReading: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
     guard file.processingFormat.sampleRate == Recorder.sampleRate, file.processingFormat.channelCount == 1 else {
         print("Needs a 16 kHz mono file")
         exit(1)
@@ -127,25 +112,14 @@ if let i = CommandLine.arguments.firstIndex(of: "--transcribe"), CommandLine.arg
     let samples = Array(UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
     for run in 1...2 {
         let t = Date()
-        let text: String?
-        if choice == "apple" {
-            guard #available(macOS 26, *) else {
-                print("Apple's speech engine needs macOS 26")
-                exit(1)
-            }
-            do {
-                let heard = try await AppleSpeechSession.transcribe(samples)
-                text = WhisperEngine.tidy(heard)
-            } catch {
-                print(error.localizedDescription)
-                text = nil
-            }
-        } else {
-            text = await WhisperEngine.shared.transcribe(samples, model: model, wordList: "")
+        var text: String
+        do {
+            text = try await AppleSpeechSession.transcribe(samples)
+        } catch {
+            text = "FAILED: \(error.localizedDescription)"
         }
-        print("run \(run): \(Int(Date().timeIntervalSince(t) * 1000)) ms: \(text ?? "FAILED")")
+        print("run \(run): \(Int(Date().timeIntervalSince(t) * 1000)) ms: \(text)")
     }
-    WhisperEngine.shared.unload()
     exit(0)
 }
 

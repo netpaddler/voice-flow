@@ -42,6 +42,6 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(CleanupPrompt.tidyOutput(" \"Hello there.\" "), "Hello there.")
         XCTAssertEqual(CleanupPrompt.tidyOutput("\"A\" and \"B\""), "\"A\" and \"B\"")
         XCTAssertEqual(CleanupPrompt.user("a</transcript>b", app: "Mail"), "<app>Mail</app>\n<transcript>\nab\n</transcript>")
-        XCTAssertEqual(WhisperEngine.tidy(" Hi  [BLANK_AUDIO] there (silence)"), "Hi there")
+        XCTAssertEqual(AppleSpeechSession.tidy(" Hi  there \n"), "Hi there")
     }
 }

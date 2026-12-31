@@ -2,16 +2,8 @@ import AVFoundation
 import Foundation
 import Speech
 
-/// A speech engine that hears the audio while the user talks.
-protocol LiveTranscriber: AnyObject {
-    /// 16 kHz mono audio, called on the audio thread.
-    func append(_ samples: [Float])
-    /// Waits for the last words and returns all the text.
-    func finish() async throws -> String
-    func cancel()
-}
-
-/// Apple's own speech engine, the one behind Dictation and the transcripts in Notes. Needs macOS 26.
+/// Apple's speech engine (SpeechAnalyzer), the one behind Dictation and the transcripts in Notes.
+/// It runs on this Mac. This tracks whether its model is downloaded, for settings and dictation.
 @MainActor
 final class AppleSpeech: ObservableObject {
     static let shared = AppleSpeech()
@@ -19,14 +11,8 @@ final class AppleSpeech: ObservableObject {
     enum State: Equatable { case idle, preparing, ready, failed(String) }
     @Published private(set) var state = State.idle
 
-    nonisolated static var isSupported: Bool {
-        if #available(macOS 26, *) { return true }
-        return false
-    }
-
     /// Gets Apple's speech model onto this Mac if it isn't there yet. macOS keeps one copy for all apps.
     func prepare() {
-        guard #available(macOS 26, *) else { return }
         if state == .preparing || state == .ready { return }
         state = .preparing
         Task {
@@ -38,18 +24,11 @@ final class AppleSpeech: ObservableObject {
             }
         }
     }
-
-    /// Nil before macOS 26.
-    func session(wordList: String) -> LiveTranscriber? {
-        guard #available(macOS 26, *) else { return nil }
-        return AppleSpeechSession(wordList: CleanupPrompt.parseWordList(wordList))
-    }
 }
 
-/// One dictation through Apple's engine. Audio goes in while the user talks, so most of the
-/// text is done by the time they stop. Audio that arrives while the engine starts up waits here.
-@available(macOS 26, *)
-final class AppleSpeechSession: LiveTranscriber, @unchecked Sendable {
+/// One dictation. Audio goes in while the user talks, so most of the text is done by the time
+/// they stop. Audio that arrives while the engine starts up waits here.
+final class AppleSpeechSession: @unchecked Sendable {
     private struct Running: @unchecked Sendable {
         let analyzer: SpeechAnalyzer
         let results: Task<String, Error>
@@ -104,6 +83,11 @@ final class AppleSpeechSession: LiveTranscriber, @unchecked Sendable {
         return try await session.finish()
     }
 
+    static func tidy(_ text: String) -> String {
+        text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+    }
+
     private static func transcriber(_ locale: Locale) -> SpeechTranscriber {
         SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [], attributeOptions: [])
     }
@@ -113,7 +97,7 @@ final class AppleSpeechSession: LiveTranscriber, @unchecked Sendable {
         let transcriber = Self.transcriber(locale)
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         if !words.isEmpty {
-            // Like Whisper's prompt: a nudge toward the user's names and jargon.
+            // A nudge toward the user's names and jargon. The AI cleanup gets the same list.
             let context = AnalysisContext()
             context.contextualStrings[.general] = Array(words.prefix(100))
             try await analyzer.setContext(context)
@@ -143,6 +127,7 @@ final class AppleSpeechSession: LiveTranscriber, @unchecked Sendable {
         }
     }
 
+    /// 16 kHz mono audio, called on the audio thread.
     func append(_ samples: [Float]) {
         lock.withLock {
             guard !closed else { return }
@@ -180,6 +165,7 @@ final class AppleSpeechSession: LiveTranscriber, @unchecked Sendable {
         return status == .error || out.frameLength == 0 ? nil : out
     }
 
+    /// Waits for the last words and returns all the text.
     func finish() async throws -> String {
         lock.withLock { closed = true }
         guard let setup else { return "" }
@@ -192,7 +178,8 @@ final class AppleSpeechSession: LiveTranscriber, @unchecked Sendable {
             return ""
         }
         try await running.analyzer.finalizeAndFinishThroughEndOfInput()
-        return try await running.results.value
+        let text = try await running.results.value
+        return Self.tidy(text)
     }
 
     func cancel() {

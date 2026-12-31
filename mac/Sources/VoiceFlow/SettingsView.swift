@@ -6,7 +6,6 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var settings = AppSettings.shared
-    @ObservedObject var models = ModelManager.shared
     @ObservedObject var apple = AppleSpeech.shared
     var onTrusted: () -> Void
 
@@ -48,7 +47,7 @@ struct SettingsView: View {
         .frame(width: 540, height: 680)
         .onAppear {
             key = settings.apiKey(settings.provider)
-            if settings.activeEngine == .apple { apple.prepare() }
+            apple.prepare()
         }
         .onReceive(poll) { _ in
             micAllowed = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
@@ -95,43 +94,18 @@ struct SettingsView: View {
             Picker("Hotkey", selection: $settings.hotkey) {
                 ForEach(Hotkey.allCases) { Text($0.label).tag($0) }
             }
-            if AppleSpeech.isSupported {
-                Picker("Speech engine", selection: $settings.speechEngine) {
-                    ForEach(SpeechEngine.allCases) { Text($0.label).tag($0) }
-                }
-                .onChange(of: settings.speechEngine) { _, engine in
-                    if engine == .apple { apple.prepare() }
+            LabeledContent("Apple speech model") {
+                switch apple.state {
+                case .ready: Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                case .failed: Button("Try again") { apple.prepare() }
+                case .idle, .preparing: ProgressView().controlSize(.small)
                 }
             }
-            if settings.activeEngine == .apple {
-                LabeledContent("Apple speech model") {
-                    switch apple.state {
-                    case .ready: Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                    case .failed: Button("Try again") { apple.prepare() }
-                    case .idle, .preparing: ProgressView().controlSize(.small)
-                    }
-                }
-                if case .failed(let why) = apple.state { Text(why).foregroundStyle(.red) }
-            } else {
-                Picker("Speech model", selection: $settings.speechModel) {
-                    ForEach(SpeechModel.allCases) { Text("\($0.label) (\($0.sizeLabel))").tag($0) }
-                }
-                if let current = models.downloading {
-                    HStack {
-                        ProgressView("Downloading \(current.label)", value: models.progress)
-                        Button("Cancel") { models.cancel() }
-                    }
-                } else if settings.speechModel.isInstalled {
-                    LabeledContent("Downloaded") { Button("Delete") { models.delete(settings.speechModel) } }
-                } else {
-                    Button("Download \(settings.speechModel.label)") { models.download(settings.speechModel) }
-                }
-                if let error = models.error { Text(error).foregroundStyle(.red) }
-            }
+            if case .failed(let why) = apple.state { Text(why).foregroundStyle(.red) }
         } header: {
             Text("Talking")
         } footer: {
-            Text("Hold the hotkey while you talk, or tap it to start and tap again to finish. Esc cancels. The audio stays on this Mac. With cleanup on, the text goes to your AI service.")
+            Text("Hold the hotkey while you talk, or tap it to start and tap again to finish. Esc cancels. Apple's speech engine turns your voice into text on this Mac, and the audio stays here. With cleanup on, the text goes to your AI service to be cleaned up.")
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .multilineTextAlignment(.leading)
         }
