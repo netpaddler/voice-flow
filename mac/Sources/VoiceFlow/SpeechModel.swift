@@ -1,5 +1,19 @@
 import Foundation
 
+/// Which engine turns speech into text. Both run on this Mac.
+enum SpeechEngine: String, CaseIterable, Identifiable {
+    case apple, whisper
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .apple: "Apple (built into macOS)"
+        case .whisper: "Whisper"
+        }
+    }
+}
+
 /// Whisper models, quantized ggml files from the whisper.cpp repository on Hugging Face.
 enum SpeechModel: String, CaseIterable, Identifiable {
     case base = "base.en"

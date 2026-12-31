@@ -9,8 +9,9 @@ final class Recorder: @unchecked Sendable {
     private var samples: [Float] = []
     private var engine: AVAudioEngine?
 
-    /// `onLevel` gets a 0...1 loudness on the main queue.
-    func start(onLevel: @escaping (Float) -> Void) throws {
+    /// `onLevel` gets a 0...1 loudness on the main queue. `onAudio`, if given, gets each piece of audio
+    /// on the audio thread, for an engine that listens while the user talks.
+    func start(onLevel: @escaping (Float) -> Void, onAudio: (([Float]) -> Void)? = nil) throws {
         let engine = AVAudioEngine() // a new one each time picks up the current mic
         let input = engine.inputNode
         let from = input.outputFormat(forBus: 0)
@@ -35,6 +36,7 @@ final class Recorder: @unchecked Sendable {
             self.lock.withLock {
                 if self.samples.count < Self.maxSamples { self.samples.append(contentsOf: chunk) }
             }
+            onAudio?(Array(chunk))
             let rms = (chunk.reduce(0) { $0 + $1 * $1 } / Float(chunk.count)).squareRoot()
             DispatchQueue.main.async { onLevel(min(1, rms * 8)) }
         }

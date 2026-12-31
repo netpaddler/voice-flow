@@ -4,7 +4,7 @@ import SwiftUI
 /// The small pill near the bottom of the screen that shows what Voice Flow is doing.
 @MainActor
 final class Hud: ObservableObject {
-    enum Phase: Equatable { case hidden, recording, working, message(String) }
+    enum Phase: Equatable { case hidden, starting, recording, working, message(String) }
 
     @Published private(set) var phase = Phase.hidden
     @Published var level: Float = 0
@@ -58,19 +58,23 @@ private struct HudView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private var hearing: Bool { hud.phase == .recording }
+
     @ViewBuilder private var content: some View {
         switch hud.phase {
         case .hidden:
             EmptyView()
-        case .recording:
+        case .starting, .recording:
+            // Dim until the mic is live, so the user knows when to start talking.
             HStack(spacing: 3) {
                 ForEach(0..<5, id: \.self) { i in
-                    Capsule().frame(width: 4, height: 5 + 17 * CGFloat(hud.level) * [0.5, 0.8, 1, 0.8, 0.5][i])
+                    Capsule().frame(width: 4, height: 5 + 17 * CGFloat(hearing ? hud.level : 0) * [0.5, 0.8, 1, 0.8, 0.5][i])
                 }
             }
             .frame(height: 22)
+            .opacity(hearing ? 1 : 0.35)
             .animation(.easeOut(duration: 0.1), value: hud.level)
-            .accessibilityLabel("Listening")
+            .accessibilityLabel(hearing ? "Listening" : "Starting the mic")
         case .working:
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small).colorScheme(.dark)

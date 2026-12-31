@@ -1,5 +1,5 @@
-// C bridge between Swift and whisper.cpp. Same speech gate and settings as the
-// Android bridge in whisper/src/main/cpp/jni.cpp, but running on the GPU.
+// C bridge between Swift and whisper.cpp. Same speech gate as the Android bridge in
+// whisper/src/main/cpp/jni.cpp, but running on the GPU and with timestamps on.
 #include "bridge.h"
 
 #include <algorithm>
@@ -102,7 +102,10 @@ char *vf_transcribe(vf_context *vf, const float *samples, size_t count, int thre
     p.detect_language = false;
     p.translate = false;
     p.no_context = true;
-    p.no_timestamps = true;
+    // Timestamps tell Whisper where it stopped. Without them, when it ends a stretch early (often
+    // after a pause), it jumps a full 30 s ahead and drops the words in between. It also cuts long
+    // recordings at exact 30 s marks, splitting the word that sits on the mark.
+    p.no_timestamps = false;
     p.single_segment = false;
     p.print_special = false;
     p.print_progress = false;

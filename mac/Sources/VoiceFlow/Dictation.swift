@@ -15,6 +15,7 @@ final class Dictation: ObservableObject {
     private var logic = HotkeyLogic()
     private var monitors: [Any] = []
     private var job: Task<Void, Never>?
+    private var live: LiveTranscriber? // Apple's engine, when it's the one in use
     private var watchdog: Timer?
     private var lastSpeech = Date()
     private var started = Date()
@@ -69,14 +70,22 @@ final class Dictation: ObservableObject {
 
     // MARK: Recording
 
+    /// People let go of the key while still saying the last word, so the mic stays on this long after.
+    static let tail = Duration.milliseconds(400)
+
     private func start() {
         guard phase == .idle else { return }
+        let engine = settings.activeEngine
         let model = settings.speechModel
-        guard model.isInstalled else {
+        if engine == .whisper, !model.isInstalled {
             let models = ModelManager.shared
             models.download(model)
             let pct = models.downloading == model ? " \(Int(models.progress * 100))%" : ""
             return fail("Downloading the \(model.label) speech model (\(model.sizeLabel))\(pct). Try again when it's done.")
+        }
+        if engine == .apple, case .failed(let why) = AppleSpeech.shared.state {
+            AppleSpeech.shared.prepare() // try again for next time
+            return fail(why)
         }
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized: break
@@ -86,19 +95,23 @@ final class Dictation: ObservableObject {
         default:
             return fail("Turn on the microphone for Voice Flow in System Settings.")
         }
+        let live = engine == .apple ? AppleSpeech.shared.session(wordList: settings.wordList) : nil
+        let onAudio: (([Float]) -> Void)? = live.map { session in { session.append($0) } }
         do {
-            try recorder.start { [weak self] level in
+            try recorder.start(onLevel: { [weak self] level in
                 MainActor.assumeIsolated { self?.onLevel(level) }
-            }
+            }, onAudio: onAudio)
         } catch {
+            live?.cancel()
             return fail(error.localizedDescription)
         }
+        self.live = live
         phase = .recording
         started = Date()
         lastSpeech = started
         hud.level = 0
-        hud.show(.recording)
-        WhisperEngine.shared.preload(model) // load while the user talks
+        hud.show(.starting) // turns into .recording when the first audio arrives
+        if engine == .whisper { WhisperEngine.shared.preload(model) } // load while the user talks
         if settings.cleanupEnabled {
             let client = CleanupClient(settings)
             Task { await client.warmUp() }
@@ -110,6 +123,7 @@ final class Dictation: ObservableObject {
 
     private func onLevel(_ level: Float) {
         guard phase == .recording else { return }
+        if hud.phase == .starting { hud.show(.recording) } // the mic is live now
         hud.level = level
         if level > 0.12 { lastSpeech = Date() }
     }
@@ -119,38 +133,59 @@ final class Dictation: ObservableObject {
         if Date().timeIntervalSince(lastSpeech) > 45 || Date().timeIntervalSince(started) > 300 { stop() }
     }
 
-    private func endRecording() -> [Float] {
-        watchdog?.invalidate()
-        logic.reset()
-        return recorder.stop()
-    }
-
     private func stop() {
         guard phase == .recording else { return }
-        let audio = endRecording()
+        watchdog?.invalidate()
+        logic.reset()
         phase = .working
         hud.show(.working)
-        job = Task { await finish(audio) }
+        let live = self.live
+        job = Task {
+            try? await Task.sleep(for: Self.tail)
+            if Task.isCancelled { return } // cancel() has stopped the mic
+            let audio = recorder.stop()
+            await finish(audio, live: live)
+        }
     }
 
     func cancel() {
-        if phase == .recording { _ = endRecording() }
+        watchdog?.invalidate()
+        logic.reset()
+        if phase != .idle { _ = recorder.stop() }
         if phase == .working {
             job?.cancel()
             WhisperEngine.shared.abort()
         }
+        live?.cancel()
+        live = nil
         phase = .idle
         hud.show(.hidden)
     }
 
-    private func finish(_ audio: [Float]) async {
-        let raw = await WhisperEngine.shared.transcribe(audio, model: settings.speechModel, wordList: settings.wordList)
+    private func finish(_ audio: [Float], live: LiveTranscriber?) async {
+        var raw: String?
+        var note: String?
+        if let live {
+            do {
+                let heard = try await live.finish()
+                raw = WhisperEngine.tidy(heard)
+            } catch {
+                if Task.isCancelled { return }
+                // The audio is still here, so let Whisper have a go if its model is downloaded.
+                let model = settings.speechModel
+                guard model.isInstalled else { return fail("Apple's speech engine failed. \(error.localizedDescription)") }
+                note = "Apple's speech engine failed, so Whisper wrote this."
+                raw = await WhisperEngine.shared.transcribe(audio, model: model, wordList: settings.wordList)
+            }
+        } else {
+            raw = await WhisperEngine.shared.transcribe(audio, model: settings.speechModel, wordList: settings.wordList)
+        }
         if Task.isCancelled { return }
+        self.live = nil
         guard let raw else { return fail("Speech recognition failed. Try again.") }
         if raw.isEmpty { return fail("Didn't hear anything.") }
 
         var text = raw
-        var note: String?
         if settings.cleanupEnabled {
             let app = settings.sendAppContext ? NSWorkspace.shared.frontmostApplication?.localizedName : nil
             do {
@@ -172,6 +207,7 @@ final class Dictation: ObservableObject {
     }
 
     private func fail(_ message: String) {
+        live = nil
         phase = .idle
         logic.reset()
         hud.show(.message(message))

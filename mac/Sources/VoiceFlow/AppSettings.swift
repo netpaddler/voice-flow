@@ -47,6 +47,12 @@ final class AppSettings: ObservableObject {
         get { defaults.object(forKey: "send_app_context") as? Bool ?? true }
         set { set(newValue, "send_app_context") }
     }
+    var speechEngine: SpeechEngine {
+        get { choice("speech_engine", .whisper) }
+        set { set(newValue.rawValue, "speech_engine") }
+    }
+    /// The engine dictation uses. Apple's needs macOS 26, so older Macs get Whisper.
+    var activeEngine: SpeechEngine { AppleSpeech.isSupported ? speechEngine : .whisper }
     var speechModel: SpeechModel {
         get { choice("whisper_model", .small) }
         set { set(newValue.rawValue, "whisper_model") }

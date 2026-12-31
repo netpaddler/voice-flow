@@ -13,6 +13,7 @@
 	<key>LSMinimumSystemVersion</key><string>14.0</string>
 	<key>LSUIElement</key><true/>
 	<key>NSMicrophoneUsageDescription</key><string>Voice Flow records your voice while you dictate and turns it into text on this Mac.</string>
+	<key>NSSpeechRecognitionUsageDescription</key><string>Voice Flow can use Apple's speech engine to turn your voice into text on this Mac.</string>
 	<key>NSLocalNetworkUsageDescription</key><string>Voice Flow connects to your own AI server if you set one up on your network.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict><key>NSAllowsLocalNetworking</key><true/></dict>

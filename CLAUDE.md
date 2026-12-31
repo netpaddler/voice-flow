@@ -30,7 +30,9 @@ Going to the Play Store and also sold as a paid download from Pete's own website
 
 - Menu bar app in Swift (SwiftPM, macOS 14+, Apple silicon). Build: `cd mac && ./build.sh`, which makes `mac/build/Voice Flow.app`. Needs Xcode and cmake (it finds the one in the Android SDK).
 - Tests: `cd mac && swift test` (run `build.sh` once first, for the whisper.cpp libraries).
-- Speech check without a mic: `"build/Voice Flow.app/Contents/MacOS/VoiceFlow" --transcribe file.wav small.en` (16 kHz mono).
+- Two speech engines, picked in settings: Whisper (whisper.cpp on the GPU) and Apple's SpeechAnalyzer (macOS 26 and later, built in). Apple's gets the audio while the user talks, so most of the text is done at release. If it fails, Whisper runs on the same audio when its model is downloaded.
+- Speech check without a mic: `"build/Voice Flow.app/Contents/MacOS/VoiceFlow" --transcribe file.wav small.en` (16 kHz mono). Put `apple` in place of the model id to run Apple's engine.
+- The mic stays on 0.4 s after the hotkey is released (`Dictation.tail`), since people let go while finishing the last word.
 - Hotkey uses global event monitors, which need the Accessibility permission. Text goes in by pasting, then the old clipboard is put back.
 - The cleanup prompt is a copy of `CleanupPrompt.kt`. Change both together.
 - Release: `cd mac && ./release.sh` makes the zip in `mac/build/release/`. Tags are `mac-vX.Y.Z`. Never publish the plain `build.sh` app: its development certificate contains an email address.
