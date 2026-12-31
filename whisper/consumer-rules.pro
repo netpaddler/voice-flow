@@ -1,1 +1,0 @@
--keep class app.voiceflow.whisper.WhisperNative { native <methods>; }

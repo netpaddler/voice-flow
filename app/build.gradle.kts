@@ -72,8 +72,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
     implementation(libs.anthropic.java)
-    implementation(project(":whisper"))
-    runtimeOnly(project(":whisper-fast"))
 
     testImplementation(libs.junit)
 }

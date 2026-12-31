@@ -56,7 +56,7 @@ app/src/main/java/app/voiceflow/
 
 ## Known limits and next steps
 
-- Android's recognizer pauses between phrases. Voice Flow restarts it automatically, but a word can drop at a restart. A Whisper-based recognizer is a likely upgrade.
+- Android's recognizer pauses between phrases. Voice Flow restarts it automatically, but a word can drop at a restart.
 - Release builds have minification off until keep rules for the Anthropic SDK are written, so the APK is large.
 - `applicationId` is a working value. Choose the final one before the first Play Store upload; it cannot change afterward.
 - Play Store review is strict about apps that use accessibility services. Plan the declaration form and in-app disclosure before submitting.

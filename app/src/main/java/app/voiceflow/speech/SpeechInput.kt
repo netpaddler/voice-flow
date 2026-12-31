@@ -1,6 +1,6 @@
 package app.voiceflow.speech
 
-/** One dictation from tap to transcript. Android's recognizer and Whisper both implement it. */
+/** One dictation from tap to transcript. [DictationRecognizer] implements it on Android's recognizer. */
 interface SpeechInput {
     /** Callbacks arrive on the main thread. */
     interface Listener {
